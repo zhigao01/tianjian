@@ -25,7 +25,23 @@ jobs:
           npm test
           npm run build
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          COMPILE_SDK="$(sed -n 's/^[[:space:]]*compileSdkVersion[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' android/variables.gradle | head -n 1)"
+          COMPILE_SDK="${COMPILE_SDK:-37}"
+          echo "Installing platform android-$COMPILE_SDK"
+          "$SDKMANAGER" "platforms;android-$COMPILE_SDK" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Assemble debug APK
@@ -34,6 +50,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: east-asia-weather-debug
+          name: tianjian-weather-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
